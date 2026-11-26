@@ -1,7 +1,6 @@
 #include "test.h"
 #include "clst/fourcc.hpp"
 #include "clst/mp4/mp4.hpp"
-#include "clst/streams/BinaryFileStream.hpp"
 #include "clst/streams/FileStreamOperations.hpp"
 #include "clst/streams/MemoryCursor.hpp"
 #include "clst/streams/NativeBinaryFileStream.hpp"
@@ -34,7 +33,6 @@
 
 namespace {
 
-using clst::BinaryFileStream;
 using clst::Cursor;
 using clst::Endian;
 using clst::FileAccessPattern;
@@ -46,8 +44,8 @@ using clst::SeekFrom;
 using clst::adopt_handle;
 using clst::ex;
 
-static_assert(clst::ReadStream<BinaryFileStream> && clst::WriteStream<BinaryFileStream>);
 static_assert(clst::ReadStream<NativeBinaryFileStream> && clst::WriteStream<NativeBinaryFileStream>);
+static_assert(std::derived_from<clst::mp4::Mp4Stream, NativeBinaryFileStream>);
 static_assert(clst::ReadStream<Cursor<false>> && clst::WriteStream<Cursor<true>>);
 static_assert(std::is_nothrow_move_constructible_v<NativeBinaryFileStream>);
 static_assert(std::is_nothrow_move_assignable_v<NativeBinaryFileStream>);
@@ -68,7 +66,7 @@ concept NothrowReadApi = requires(Stream& stream, std::uint16_t& value, std::uin
 };
 
 template<typename Stream>
-concept NothrowWriteApi = requires(Stream& stream, BinaryFileStream& source, std::uint16_t value) {
+concept NothrowWriteApi = requires(Stream& stream, NativeBinaryFileStream& source, std::uint16_t value) {
     { stream.write(&value, sizeof(value)) } noexcept;
     { stream.write_num(value) } noexcept;
     { stream.write_nums(value, value) } noexcept;
@@ -87,7 +85,6 @@ concept NothrowFileApi = requires(Stream& stream, const char* filename) {
     { stream.get_handle() } noexcept;
 };
 
-static_assert(NothrowReadApi<BinaryFileStream> && NothrowWriteApi<BinaryFileStream> && NothrowFileApi<BinaryFileStream>);
 static_assert(NothrowReadApi<NativeBinaryFileStream> && NothrowWriteApi<NativeBinaryFileStream> && NothrowFileApi<NativeBinaryFileStream>);
 static_assert(NothrowReadApi<Cursor<false>> && NothrowReadApi<Cursor<true>> && NothrowWriteApi<Cursor<true>>);
 static_assert(NothrowReadApi<clst::mp4::Mp4Stream> && NothrowWriteApi<clst::mp4::Mp4Stream> && NothrowFileApi<clst::mp4::Mp4Stream>);
@@ -294,16 +291,15 @@ void check_release(const std::string& filename)
     CLST_ASSERT(std::string_view(remaining.data(), remaining.size()) == "bcdef");
 }
 
-template<typename Stream>
 void check_modes_and_eof(const std::string& filename)
 {
-    Stream stream;
+    NativeBinaryFileStream stream;
     CLST_ASSERT(!stream.is_open());
     CLST_ASSERT(!stream.tell() && stream.tell().error() == std::errc::bad_file_descriptor);
     CLST_ASSERT(stream.open(filename.c_str(), FileStreamMode::Read));
-    const Stream failed(filename.c_str());
+    const NativeBinaryFileStream failed(filename.c_str());
     CLST_ASSERT(!failed.is_open());
-    CLST_ASSERT_THROW(Stream(ex, filename.c_str()), std::system_error);
+    CLST_ASSERT_THROW(NativeBinaryFileStream(ex, filename.c_str()), std::system_error);
     CLST_ASSERT_THROW(stream.open(ex, filename.c_str(), FileStreamMode::ReadExtended), std::system_error);
     CLST_ASSERT(!stream.is_open());
 
@@ -342,18 +338,14 @@ void check_modes_and_eof(const std::string& filename)
     CLST_ASSERT(!stream.close());
 
     CLST_ASSERT(!stream.open(filename.c_str(), FileStreamMode::Append));
-    if constexpr (std::is_same_v<Stream, NativeBinaryFileStream>) {
-        CLST_ASSERT(stream.tell() == 3);
-    }
+    CLST_ASSERT(stream.tell() == 3);
     CLST_ASSERT(!stream.seek(0));
     CLST_ASSERT(!stream.write_exact("d", 1).error);
     CLST_ASSERT(stream.get_length() == 4 && stream.tell() == 4);
     CLST_ASSERT(!stream.close());
 
     CLST_ASSERT(!stream.open(filename.c_str(), FileStreamMode::AppendExtended));
-    if constexpr (std::is_same_v<Stream, NativeBinaryFileStream>) {
-        CLST_ASSERT(stream.tell() == 4);
-    }
+    CLST_ASSERT(stream.tell() == 4);
     CLST_ASSERT(!stream.seek(0));
     CLST_ASSERT(!stream.read_exact(data.data(), 4).error);
     CLST_ASSERT(std::string_view(data.data(), 4) == "aBcd");
@@ -743,16 +735,17 @@ void check_move_and_mixins(const std::string& filename, const std::string& other
     CLST_ASSERT(stream.get_handle() == handle && stream.tell(ex) == 4);
     stream.close(ex);
 
-    BinaryFileStream output(other_filename.c_str());
+    NativeBinaryFileStream output(other_filename.c_str());
     std::uint16_t value = 0;
     CLST_ASSERT(!output.read_num(value) && value == 2);
     CLST_ASSERT(output.patch_num(0, std::uint16_t{5}) == std::errc::bad_file_descriptor);
     CLST_ASSERT(output.tell() == sizeof(value));
-    NativeBinaryFileStream truncated_copy(filename.c_str(), FileStreamMode::Write);
+    std::array<unsigned char, 3> data{};
+    Cursor<true> truncated_copy(data.data(), data.size());
     output.seek(ex, 0);
-    const auto short_copy = truncated_copy.copy_from(output, 3);
+    const auto short_copy = truncated_copy.copy_from(output, data.size());
     CLST_ASSERT(short_copy.bytes_transferred == 0 && short_copy.error == std::io_errc::stream);
-    CLST_ASSERT(truncated_copy.tell(ex) == 0);
+    CLST_ASSERT(truncated_copy.tell() == 0);
 }
 
 void check_memory_cursor()
@@ -935,7 +928,7 @@ void check_mp4_atom_errors(const std::string& filename)
 {
     using clst::mp4::AtomError;
     using clst::operator""_fc;
-    BinaryFileStream output(ex, filename.c_str(), FileStreamMode::Write);
+    NativeBinaryFileStream output(ex, filename.c_str(), FileStreamMode::Write);
     output.write_nums(ex, std::uint32_t{9}, "moov"_fc, static_cast<unsigned char>('x'));
     output.write_nums(ex, std::uint32_t{1}, "mdat"_fc, std::numeric_limits<std::uint64_t>::max());
     output.close(ex);
@@ -965,8 +958,7 @@ int binary_file_stream(int, char*[])
     const TempDirectory temp;
     check_adoption(temp.filename("adopt.bin"));
     check_release(temp.filename("release.bin"));
-    check_modes_and_eof<BinaryFileStream>(temp.filename("legacy.bin"));
-    check_modes_and_eof<NativeBinaryFileStream>(temp.filename("native.bin"));
+    check_modes_and_eof(temp.filename("native.bin"));
     check_interrupted_exact_transfer();
     check_cache_boundaries(temp.filename("cache.bin"));
     check_configurable_buffer(temp.filename("buffer-size.bin"));

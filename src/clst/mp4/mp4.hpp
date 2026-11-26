@@ -1,7 +1,7 @@
 #ifndef CLST_MP4_MP4_HPP
 #define CLST_MP4_MP4_HPP
 
-#include "clst/streams/BinaryFileStream.hpp"
+#include "clst/streams/NativeBinaryFileStream.hpp"
 #include <expected>
 #include <system_error>
 #include <vector>
@@ -19,9 +19,9 @@ std::error_code make_error_code(AtomError reason) noexcept;
 
 // Binary stream for MP4 file.
 // This class is mainly for mp4_merge.
-class Mp4Stream : public BinaryFileStream {
+class Mp4Stream : public NativeBinaryFileStream {
 public:
-    using BinaryFileStream::BinaryFileStream;
+    using NativeBinaryFileStream::NativeBinaryFileStream;
 
     [[nodiscard]] bool open(const char* filename) noexcept;
     void open(Ex, const char* filename);

@@ -2,6 +2,7 @@
 #include "mp4.hpp"
 #include "clst/log.hpp"
 #include "clst/fourcc.hpp"
+#include <algorithm>
 #include <memory>
 #include <array>
 #include <vector>
@@ -297,24 +298,18 @@ struct MergeProgCb {
     }
 };
 
-template<WriteStream Dst, ReadStream Src>
-void copy_with_merge_prog(Dst& dst, Src& src, std::size_t n, std::size_t bufsize, const MergeProgCb& cb, int prog_start, int prog_end)
+void copy_with_merge_prog(NativeBinaryFileStream& dst, Mp4Stream& src, std::uint64_t size,
+                          const MergeProgCb& cb, int prog_start, int prog_end)
 {
-    assert(cb); // assumes cb is not empty
-    #ifdef __cpp_lib_smart_ptr_for_overwrite
-    const auto buf = std::make_unique_for_overwrite<unsigned char[]>(bufsize);
-    #else
-    const auto buf = std::make_unique<unsigned char[]>(bufsize);
-    #endif
-
+    assert(cb);
+    constexpr std::uint64_t chunk_size = 4 * 1024 * 1024;
     int prog = prog_start;
-    std::size_t cnt = 0;
-    while (cnt < n) {
-        const auto sz = n - cnt > bufsize ? bufsize : n - cnt;
-        clst::detail::throw_stream_error(src.read_exact(buf.get(), sz).error, "Read merge input");
-        clst::detail::throw_stream_error(dst.write_exact(buf.get(), sz).error, "Write merge output");
-        cnt += sz;
-        const int prog_new = int(double(cnt) / n * (prog_end - prog_start)) + prog_start;
+    std::uint64_t copied = 0;
+    while (copied < size) {
+        const auto chunk = std::min(size - copied, chunk_size);
+        dst.copy_from(ex, src, static_cast<std::size_t>(chunk));
+        copied += chunk;
+        const int prog_new = int(double(copied) / size * (prog_end - prog_start)) + prog_start;
         if (prog_new > prog) {
             cb(prog_new);
         }
@@ -324,7 +319,7 @@ void copy_with_merge_prog(Dst& dst, Src& src, std::size_t n, std::size_t bufsize
 
 // Returns bytes written or error.
 std::optional<int64_t>
-write_merged(MergeInfo& info, std::vector<Mp4Stream>& files, BinaryFileStream& output, std::size_t track_id, int64_t max_read, const MergeProgCb& cb)
+write_merged(MergeInfo& info, std::vector<Mp4Stream>& files, NativeBinaryFileStream& output, std::size_t track_id, int64_t max_read, const MergeProgCb& cb)
 {
     // We don't do additional checking here... Assume the infos were correctly populated.
     // These functions are only for internal use, anyway.
@@ -379,10 +374,10 @@ write_merged(MergeInfo& info, std::vector<Mp4Stream>& files, BinaryFileStream& o
                 auto& f = files[file_id];
                 const auto& [data_offset, data_size] = info.mdat_position.at(file_id);
                 f.seek(ex, data_offset);
-                if (cb) {
+                if (cb && mdat_size_sum != 0) {
                     const int prog_start = int(double(mdat_size_copied) / mdat_size_sum * 98) + 1;
                     const int prog_end = int(double(mdat_size_copied += data_size) / mdat_size_sum * 98) + 1;
-                    copy_with_merge_prog(output, f, data_size, 4*1024*1024, cb, prog_start, prog_end);
+                    copy_with_merge_prog(output, f, data_size, cb, prog_start, prog_end);
                 }
                 else {
                     output.copy_from(ex, f, data_size);
@@ -624,7 +619,7 @@ Mp4Merger::run() noexcept try
     impl->prog(1);
 
     // Open the output file.
-    BinaryFileStream output_stream;
+    NativeBinaryFileStream output_stream;
     if (output_stream.open(impl->output.c_str(), FileStreamMode::Write)) {
         return MergeResult::IoError;
     }

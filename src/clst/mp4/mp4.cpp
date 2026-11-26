@@ -78,12 +78,12 @@ std::error_code make_error_code(AtomError reason) noexcept
 
 bool Mp4Stream::open(const char* filename) noexcept
 {
-    return !BinaryFileStream::open(filename, FileStreamMode::Read);
+    return !NativeBinaryFileStream::open(filename, FileStreamMode::Read);
 }
 
 void Mp4Stream::open(Ex, const char* filename)
 {
-    BinaryFileStream::open(ex, filename, FileStreamMode::Read);
+    NativeBinaryFileStream::open(ex, filename, FileStreamMode::Read);
 }
 
 std::expected<Mp4Stream::AtomInfo, std::error_code> Mp4Stream::parse_atom() noexcept
