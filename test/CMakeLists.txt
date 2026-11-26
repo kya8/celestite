@@ -9,7 +9,7 @@ target_sources(test_clst PRIVATE
     ${CLST_SRC_DIR}/clst/gpmf.cpp
     ${CLST_SRC_DIR}/clst/gpmf_timing.cpp
     ${CLST_SRC_DIR}/clst/mp4/mp4.cpp
-    ${CLST_SRC_DIR}/clst/streams/NativeBinaryFileStream.cpp
+    ${CLST_SRC_DIR}/clst/streams/BinaryFileStream.cpp
 )
 target_include_directories(test_clst PRIVATE ${CLST_SRC_DIR})
 target_link_libraries(test_clst PRIVATE clst::clst)

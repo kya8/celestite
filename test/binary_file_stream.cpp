@@ -3,7 +3,7 @@
 #include "clst/mp4/mp4.hpp"
 #include "clst/streams/FileStreamOperations.hpp"
 #include "clst/streams/MemoryCursor.hpp"
-#include "clst/streams/NativeBinaryFileStream.hpp"
+#include "clst/streams/BinaryFileStream.hpp"
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -33,24 +33,24 @@
 
 namespace {
 
+using clst::BinaryFileStream;
 using clst::Cursor;
 using clst::Endian;
 using clst::FileAccessPattern;
 using clst::FileStreamMode;
 using clst::FileSyncMode;
-using clst::NativeBinaryFileStream;
 using clst::OffsetType;
 using clst::SeekFrom;
 using clst::adopt_handle;
 using clst::ex;
 
-static_assert(clst::ReadStream<NativeBinaryFileStream> && clst::WriteStream<NativeBinaryFileStream>);
-static_assert(std::derived_from<clst::mp4::Mp4Stream, NativeBinaryFileStream>);
+static_assert(clst::ReadStream<BinaryFileStream> && clst::WriteStream<BinaryFileStream>);
+static_assert(std::derived_from<clst::mp4::Mp4Stream, BinaryFileStream>);
 static_assert(clst::ReadStream<Cursor<false>> && clst::WriteStream<Cursor<true>>);
-static_assert(std::is_nothrow_move_constructible_v<NativeBinaryFileStream>);
-static_assert(std::is_nothrow_move_assignable_v<NativeBinaryFileStream>);
-static_assert(!std::is_copy_constructible_v<NativeBinaryFileStream>);
-static_assert(!std::is_copy_assignable_v<NativeBinaryFileStream>);
+static_assert(std::is_nothrow_move_constructible_v<BinaryFileStream>);
+static_assert(std::is_nothrow_move_assignable_v<BinaryFileStream>);
+static_assert(!std::is_copy_constructible_v<BinaryFileStream>);
+static_assert(!std::is_copy_assignable_v<BinaryFileStream>);
 
 template<typename Stream>
 concept NothrowReadApi = requires(Stream& stream, std::uint16_t& value, std::uint32_t& other) {
@@ -66,7 +66,7 @@ concept NothrowReadApi = requires(Stream& stream, std::uint16_t& value, std::uin
 };
 
 template<typename Stream>
-concept NothrowWriteApi = requires(Stream& stream, NativeBinaryFileStream& source, std::uint16_t value) {
+concept NothrowWriteApi = requires(Stream& stream, BinaryFileStream& source, std::uint16_t value) {
     { stream.write(&value, sizeof(value)) } noexcept;
     { stream.write_num(value) } noexcept;
     { stream.write_nums(value, value) } noexcept;
@@ -85,11 +85,11 @@ concept NothrowFileApi = requires(Stream& stream, const char* filename) {
     { stream.get_handle() } noexcept;
 };
 
-static_assert(NothrowReadApi<NativeBinaryFileStream> && NothrowWriteApi<NativeBinaryFileStream> && NothrowFileApi<NativeBinaryFileStream>);
+static_assert(NothrowReadApi<BinaryFileStream> && NothrowWriteApi<BinaryFileStream> && NothrowFileApi<BinaryFileStream>);
 static_assert(NothrowReadApi<Cursor<false>> && NothrowReadApi<Cursor<true>> && NothrowWriteApi<Cursor<true>>);
 static_assert(NothrowReadApi<clst::mp4::Mp4Stream> && NothrowWriteApi<clst::mp4::Mp4Stream> && NothrowFileApi<clst::mp4::Mp4Stream>);
-static_assert(requires(NativeBinaryFileStream& stream, NativeBinaryFileStream::NativeHandle handle, char* bytes) {
-    { NativeBinaryFileStream(adopt_handle, handle, FileStreamMode::Read) } noexcept;
+static_assert(requires(BinaryFileStream& stream, BinaryFileStream::NativeHandle handle, char* bytes) {
+    { BinaryFileStream(adopt_handle, handle, FileStreamMode::Read) } noexcept;
     { stream.adopt(handle, FileStreamMode::Read) } noexcept;
     { stream.release() } noexcept;
     { stream.open("file", FileStreamMode::Read, FileAccessPattern::Sequential) } noexcept;
@@ -111,9 +111,9 @@ static_assert(requires(clst::mp4::Mp4Stream& stream, const clst::mp4::Mp4Stream:
     { stream.verify() } noexcept;
 });
 #ifdef _WIN32
-static_assert(std::is_same_v<decltype(std::declval<NativeBinaryFileStream&>().get_handle()), void*>);
+static_assert(std::is_same_v<decltype(std::declval<BinaryFileStream&>().get_handle()), void*>);
 #else
-static_assert(std::is_same_v<decltype(std::declval<NativeBinaryFileStream&>().get_handle()), int>);
+static_assert(std::is_same_v<decltype(std::declval<BinaryFileStream&>().get_handle()), int>);
 #endif
 
 class TempDirectory {
@@ -143,7 +143,7 @@ private:
     std::filesystem::path path;
 };
 
-OffsetType native_length(const NativeBinaryFileStream& stream)
+OffsetType native_length(const BinaryFileStream& stream)
 {
 #ifdef _WIN32
     LARGE_INTEGER length;
@@ -156,7 +156,7 @@ OffsetType native_length(const NativeBinaryFileStream& stream)
 #endif
 }
 
-OffsetType native_position(const NativeBinaryFileStream& stream)
+OffsetType native_position(const BinaryFileStream& stream)
 {
 #ifdef _WIN32
     LARGE_INTEGER position;
@@ -167,7 +167,7 @@ OffsetType native_position(const NativeBinaryFileStream& stream)
 #endif
 }
 
-NativeBinaryFileStream::NativeHandle open_native_handle(const std::string& filename, bool writable)
+BinaryFileStream::NativeHandle open_native_handle(const std::string& filename, bool writable)
 {
 #ifdef _WIN32
     const auto access = writable ? GENERIC_READ | GENERIC_WRITE : GENERIC_READ;
@@ -181,7 +181,7 @@ NativeBinaryFileStream::NativeHandle open_native_handle(const std::string& filen
     return handle;
 }
 
-bool native_handle_is_open(NativeBinaryFileStream::NativeHandle handle)
+bool native_handle_is_open(BinaryFileStream::NativeHandle handle)
 {
 #ifdef _WIN32
     DWORD flags = 0;
@@ -193,7 +193,7 @@ bool native_handle_is_open(NativeBinaryFileStream::NativeHandle handle)
 
 void check_adoption(const std::string& filename)
 {
-    NativeBinaryFileStream writer(filename.c_str(), FileStreamMode::Write);
+    BinaryFileStream writer(filename.c_str(), FileStreamMode::Write);
     writer.write(ex, "abcdef", 6);
     writer.close(ex);
 
@@ -205,7 +205,7 @@ void check_adoption(const std::string& filename)
 #else
     CLST_ASSERT(::lseek(handle, 2, SEEK_SET) == 2);
 #endif
-    NativeBinaryFileStream stream(adopt_handle, handle, FileStreamMode::ReadExtended);
+    BinaryFileStream stream(adopt_handle, handle, FileStreamMode::ReadExtended);
     CLST_ASSERT(stream.get_handle() == handle && stream.tell(ex) == 2);
     std::array<char, 2> data{};
     CLST_ASSERT(stream.read(ex, data.data(), data.size()) == data.size());
@@ -221,16 +221,16 @@ void check_adoption(const std::string& filename)
     const auto invalid_mode = static_cast<FileStreamMode>(-1);
     CLST_ASSERT(stream.adopt(incoming, invalid_mode) == std::errc::invalid_argument);
     CLST_ASSERT(!stream.is_open() && native_handle_is_open(incoming));
-    const NativeBinaryFileStream failed(adopt_handle, incoming, invalid_mode);
+    const BinaryFileStream failed(adopt_handle, incoming, invalid_mode);
     CLST_ASSERT(!failed.is_open() && native_handle_is_open(incoming));
-    CLST_ASSERT_THROW(NativeBinaryFileStream(ex, adopt_handle, incoming, invalid_mode), std::system_error);
+    CLST_ASSERT_THROW(BinaryFileStream(ex, adopt_handle, incoming, invalid_mode), std::system_error);
     CLST_ASSERT(native_handle_is_open(incoming));
 #ifndef _WIN32
     CLST_ASSERT(stream.adopt(incoming, FileStreamMode::Write));
     CLST_ASSERT(!stream.is_open() && native_handle_is_open(incoming));
 #endif
     {
-        NativeBinaryFileStream reader;
+        BinaryFileStream reader;
         reader.adopt(ex, incoming, FileStreamMode::Read);
         CLST_ASSERT(reader.get_handle() == incoming && reader.tell(ex) == 0);
         CLST_ASSERT(reader.read(ex, data.data(), data.size()) == data.size());
@@ -259,9 +259,9 @@ void check_adoption(const std::string& filename)
 
 void check_release(const std::string& filename)
 {
-    NativeBinaryFileStream::NativeHandle handle;
+    BinaryFileStream::NativeHandle handle;
     {
-        NativeBinaryFileStream stream;
+        BinaryFileStream stream;
         CLST_ASSERT(stream.release() == stream.get_handle());
         stream.open(ex, filename.c_str(), FileStreamMode::WriteExtended);
         const auto original = stream.get_handle();
@@ -275,7 +275,7 @@ void check_release(const std::string& filename)
     }
     CLST_ASSERT(native_handle_is_open(handle));
     {
-        NativeBinaryFileStream stream(adopt_handle, handle, FileStreamMode::ReadExtended);
+        BinaryFileStream stream(adopt_handle, handle, FileStreamMode::ReadExtended);
         CLST_ASSERT(stream.tell(ex) == 6 && stream.get_length(ex) == 6);
         stream.seek(ex, 0);
         char first = 0;
@@ -284,7 +284,7 @@ void check_release(const std::string& filename)
 
         CLST_ASSERT(stream.release(ex) == handle && !stream.is_open());
     }
-    NativeBinaryFileStream stream(adopt_handle, handle, FileStreamMode::ReadExtended);
+    BinaryFileStream stream(adopt_handle, handle, FileStreamMode::ReadExtended);
     CLST_ASSERT(stream.tell(ex) == 1);
     std::array<char, 5> remaining{};
     CLST_ASSERT(stream.read(ex, remaining.data(), remaining.size()) == remaining.size());
@@ -293,13 +293,13 @@ void check_release(const std::string& filename)
 
 void check_modes_and_eof(const std::string& filename)
 {
-    NativeBinaryFileStream stream;
+    BinaryFileStream stream;
     CLST_ASSERT(!stream.is_open());
     CLST_ASSERT(!stream.tell() && stream.tell().error() == std::errc::bad_file_descriptor);
     CLST_ASSERT(stream.open(filename.c_str(), FileStreamMode::Read));
-    const NativeBinaryFileStream failed(filename.c_str());
+    const BinaryFileStream failed(filename.c_str());
     CLST_ASSERT(!failed.is_open());
-    CLST_ASSERT_THROW(NativeBinaryFileStream(ex, filename.c_str()), std::system_error);
+    CLST_ASSERT_THROW(BinaryFileStream(ex, filename.c_str()), std::system_error);
     CLST_ASSERT_THROW(stream.open(ex, filename.c_str(), FileStreamMode::ReadExtended), std::system_error);
     CLST_ASSERT(!stream.is_open());
 
@@ -400,7 +400,7 @@ void check_cache_boundaries(const std::string& filename)
         expected[i] = static_cast<unsigned char>(i % 251);
     }
 
-    NativeBinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
+    BinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
     stream.write(ex, expected.data(), 5);
     CLST_ASSERT(stream.tell(ex) == 5 && stream.get_length(ex) == 5);
     CLST_ASSERT(native_length(stream) == 0);
@@ -425,7 +425,7 @@ void check_cache_boundaries(const std::string& filename)
 
 void check_configurable_buffer(const std::string& filename)
 {
-    NativeBinaryFileStream stream;
+    BinaryFileStream stream;
     CLST_ASSERT(stream.get_buffer_size() == 64 * 1024);
     CLST_ASSERT(!stream.set_buffer_size(8));
     stream.open(ex, filename.c_str(), FileStreamMode::WriteExtended);
@@ -464,7 +464,7 @@ void check_configurable_buffer(const std::string& filename)
     stream.open(ex, filename.c_str(), FileStreamMode::WriteExtended);
     CLST_ASSERT(stream.get_buffer_size() == 2);
     stream.write(ex, "x", 1);
-    NativeBinaryFileStream moved(std::move(stream));
+    BinaryFileStream moved(std::move(stream));
     CLST_ASSERT(!stream.is_open() && moved.get_buffer_size() == 2);
     CLST_ASSERT(moved.tell(ex) == 1 && native_length(moved) == 0);
 
@@ -480,7 +480,7 @@ void check_configurable_buffer(const std::string& filename)
 
 void check_pipe_copy(const std::string& filename)
 {
-    NativeBinaryFileStream::NativeHandle read_handle;
+    BinaryFileStream::NativeHandle read_handle;
 #ifdef _WIN32
     HANDLE write_handle;
     CLST_ASSERT(CreatePipe(&read_handle, &write_handle, nullptr, 0));
@@ -494,8 +494,8 @@ void check_pipe_copy(const std::string& filename)
     CLST_ASSERT(::write(handles[1], "pipe", 4) == 4);
     CLST_ASSERT(::close(handles[1]) == 0);
 #endif
-    NativeBinaryFileStream input(adopt_handle, read_handle, FileStreamMode::Read);
-    NativeBinaryFileStream output(filename.c_str(), FileStreamMode::WriteExtended);
+    BinaryFileStream input(adopt_handle, read_handle, FileStreamMode::Read);
+    BinaryFileStream output(filename.c_str(), FileStreamMode::WriteExtended);
     const auto copied = output.copy_from(input, 4);
     CLST_ASSERT(copied.bytes_transferred == 4 && !copied.error);
     std::array<char, 4> data{};
@@ -505,14 +505,14 @@ void check_pipe_copy(const std::string& filename)
 
 void check_native_copy(const std::string& input_filename, const std::string& output_filename)
 {
-    NativeBinaryFileStream input(input_filename.c_str(), FileStreamMode::WriteExtended);
+    BinaryFileStream input(input_filename.c_str(), FileStreamMode::WriteExtended);
     input.write(ex, "0123456789", 10);
     input.seek(ex, 0);
     std::array<char, 7> data{};
     CLST_ASSERT(input.read(ex, data.data(), 2) == 2);
     CLST_ASSERT(input.tell(ex) == 2 && native_position(input) == 10);
 
-    NativeBinaryFileStream output(output_filename.c_str(), FileStreamMode::WriteExtended);
+    BinaryFileStream output(output_filename.c_str(), FileStreamMode::WriteExtended);
     output.write(ex, ".", 1);
     CLST_ASSERT(output.tell(ex) == 1 && native_length(output) == 0);
     const auto copied = output.copy_from(input, 4);
@@ -539,7 +539,7 @@ void check_native_copy(const std::string& input_filename, const std::string& out
 
 void check_append_cache(const std::string& filename)
 {
-    NativeBinaryFileStream stream(filename.c_str(), FileStreamMode::Write);
+    BinaryFileStream stream(filename.c_str(), FileStreamMode::Write);
     stream.write(ex, "abc", 3);
     stream.close(ex);
 
@@ -559,7 +559,7 @@ void check_append_cache(const std::string& filename)
 
 void check_positioned_io(const std::string& filename)
 {
-    NativeBinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended, FileAccessPattern::Sequential);
+    BinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended, FileAccessPattern::Sequential);
     stream.write(ex, "abcdefgh", 8);
 
     std::array<char, 5> data{};
@@ -632,7 +632,7 @@ void check_positioned_io(const std::string& filename)
 
 void check_file_management(const std::string& filename)
 {
-    NativeBinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
+    BinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
     stream.write(ex, "abcdef", 6);
     stream.resize(ex, 3);
     CLST_ASSERT(stream.tell(ex) == 6);
@@ -698,7 +698,7 @@ void check_file_management(const std::string& filename)
 void check_sparse_file(const std::string& filename)
 {
     constexpr OffsetType offset = (OffsetType{1} << 32) + 7;
-    NativeBinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
+    BinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
 #ifdef _WIN32
     DWORD output_size = 0;
     CLST_ASSERT(DeviceIoControl(stream.get_handle(), FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0, &output_size, nullptr));
@@ -715,10 +715,10 @@ void check_sparse_file(const std::string& filename)
 
 void check_move_and_mixins(const std::string& filename, const std::string& other_filename)
 {
-    NativeBinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
+    BinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
     CLST_ASSERT(!stream.write_nums(std::uint16_t{1}, std::uint16_t{2}));
     const auto handle = stream.get_handle();
-    NativeBinaryFileStream moved(std::move(stream));
+    BinaryFileStream moved(std::move(stream));
     CLST_ASSERT(!stream.is_open());
     CLST_ASSERT(moved.get_handle() == handle && moved.tell(ex) == 4);
     CLST_ASSERT(!moved.patch_num(0, std::uint16_t{3}));
@@ -735,7 +735,7 @@ void check_move_and_mixins(const std::string& filename, const std::string& other
     CLST_ASSERT(stream.get_handle() == handle && stream.tell(ex) == 4);
     stream.close(ex);
 
-    NativeBinaryFileStream output(other_filename.c_str());
+    BinaryFileStream output(other_filename.c_str());
     std::uint16_t value = 0;
     CLST_ASSERT(!output.read_num(value) && value == 2);
     CLST_ASSERT(output.patch_num(0, std::uint16_t{5}) == std::errc::bad_file_descriptor);
@@ -813,7 +813,7 @@ private:
 
 void check_flush_retry(const std::string& filename)
 {
-    NativeBinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
+    BinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
     const auto handle = stream.get_handle();
     constexpr std::string_view expected = "abcdefghijklmnop";
     stream.write(ex, expected.data(), expected.size());
@@ -863,7 +863,7 @@ void check_flush_retry(const std::string& filename)
 
 void check_positioned_write_error(const std::string& filename)
 {
-    NativeBinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
+    BinaryFileStream stream(filename.c_str(), FileStreamMode::WriteExtended);
     stream.seek(ex, 2);
     constexpr std::string_view expected = "abcdef";
     {
@@ -888,10 +888,10 @@ void check_positioned_write_error(const std::string& filename)
 #ifdef __linux__
 void check_native_copy_error(const std::string& input_filename, const std::string& output_filename)
 {
-    NativeBinaryFileStream input(input_filename.c_str(), FileStreamMode::WriteExtended);
+    BinaryFileStream input(input_filename.c_str(), FileStreamMode::WriteExtended);
     input.write(ex, "abcdef", 6);
     input.seek(ex, 0);
-    NativeBinaryFileStream output(output_filename.c_str(), FileStreamMode::Write);
+    BinaryFileStream output(output_filename.c_str(), FileStreamMode::Write);
     output.copy_from(ex, input, 1);
     // The buffered fallback retains the byte in memory on filesystems without native copy support.
     if (native_length(output) == 0) {
@@ -912,7 +912,7 @@ void check_native_copy_error(const std::string& input_filename, const std::strin
 void check_truncated_mp4(const std::string& filename)
 {
     constexpr std::array<unsigned char, 6> truncated_atom{0, 0, 0, 8, 'm', 'o'};
-    NativeBinaryFileStream output(filename.c_str(), FileStreamMode::Write);
+    BinaryFileStream output(filename.c_str(), FileStreamMode::Write);
     output.write(ex, truncated_atom.data(), truncated_atom.size());
     output.close(ex);
 
@@ -928,7 +928,7 @@ void check_mp4_atom_errors(const std::string& filename)
 {
     using clst::mp4::AtomError;
     using clst::operator""_fc;
-    NativeBinaryFileStream output(ex, filename.c_str(), FileStreamMode::Write);
+    BinaryFileStream output(ex, filename.c_str(), FileStreamMode::Write);
     output.write_nums(ex, std::uint32_t{9}, "moov"_fc, static_cast<unsigned char>('x'));
     output.write_nums(ex, std::uint32_t{1}, "mdat"_fc, std::numeric_limits<std::uint64_t>::max());
     output.close(ex);

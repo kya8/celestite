@@ -5,7 +5,7 @@
 #define _FILE_OFFSET_BITS 64
 #endif
 
-#include "NativeBinaryFileStream.hpp"
+#include "BinaryFileStream.hpp"
 #include "FileStreamOperations.hpp"
 
 #include <algorithm>
@@ -37,7 +37,7 @@
 namespace clst {
 namespace {
 
-using NativeHandle = NativeBinaryFileStream::NativeHandle;
+using NativeHandle = BinaryFileStream::NativeHandle;
 using OffsetResult = std::expected<OffsetType, std::error_code>;
 
 struct PositionedTransfer {
@@ -587,7 +587,7 @@ std::optional<TransferResult> native_copy_range(NativeHandle source, NativeHandl
 
 } // namespace
 
-struct NativeBinaryFileStream::Impl {
+struct BinaryFileStream::Impl {
     enum class CacheState { Empty, Reading, Writing };
 
     NativeHandle handle = closed_handle;
@@ -772,50 +772,50 @@ struct NativeBinaryFileStream::Impl {
     }
 };
 
-NativeBinaryFileStream::NativeBinaryFileStream() noexcept
+BinaryFileStream::BinaryFileStream() noexcept
 {
     static_assert(sizeof(Impl) <= sizeof(storage_));
     static_assert(alignof(Impl) <= alignof(std::max_align_t));
     ::new (static_cast<void*>(storage_)) Impl;
 }
 
-NativeBinaryFileStream::NativeBinaryFileStream(const char* filename, FileStreamMode mode, FileAccessPattern pattern) noexcept
-    : NativeBinaryFileStream()
+BinaryFileStream::BinaryFileStream(const char* filename, FileStreamMode mode, FileAccessPattern pattern) noexcept
+    : BinaryFileStream()
 {
     (void)open(filename, mode, pattern);
 }
 
-NativeBinaryFileStream::NativeBinaryFileStream(Ex, const char* filename, FileStreamMode mode, FileAccessPattern pattern)
-    : NativeBinaryFileStream()
+BinaryFileStream::BinaryFileStream(Ex, const char* filename, FileStreamMode mode, FileAccessPattern pattern)
+    : BinaryFileStream()
 {
     open(ex, filename, mode, pattern);
 }
 
-NativeBinaryFileStream::NativeBinaryFileStream(AdoptHandleTag, NativeHandle handle, FileStreamMode mode) noexcept
-    : NativeBinaryFileStream()
+BinaryFileStream::BinaryFileStream(AdoptHandleTag, NativeHandle handle, FileStreamMode mode) noexcept
+    : BinaryFileStream()
 {
     (void)adopt(handle, mode);
 }
 
-NativeBinaryFileStream::NativeBinaryFileStream(Ex, AdoptHandleTag, NativeHandle handle, FileStreamMode mode)
-    : NativeBinaryFileStream()
+BinaryFileStream::BinaryFileStream(Ex, AdoptHandleTag, NativeHandle handle, FileStreamMode mode)
+    : BinaryFileStream()
 {
     adopt(ex, handle, mode);
 }
 
-NativeBinaryFileStream::~NativeBinaryFileStream() noexcept
+BinaryFileStream::~BinaryFileStream() noexcept
 {
     impl().close_best_effort();
     std::destroy_at(&impl());
 }
 
-NativeBinaryFileStream::NativeBinaryFileStream(NativeBinaryFileStream&& other) noexcept
-    : NativeBinaryFileStream()
+BinaryFileStream::BinaryFileStream(BinaryFileStream&& other) noexcept
+    : BinaryFileStream()
 {
     *this = std::move(other);
 }
 
-NativeBinaryFileStream& NativeBinaryFileStream::operator=(NativeBinaryFileStream&& other) noexcept
+BinaryFileStream& BinaryFileStream::operator=(BinaryFileStream&& other) noexcept
 {
     if (this != &other) {
         impl().close_best_effort();
@@ -824,22 +824,22 @@ NativeBinaryFileStream& NativeBinaryFileStream::operator=(NativeBinaryFileStream
     return *this;
 }
 
-NativeBinaryFileStream::Impl& NativeBinaryFileStream::impl() noexcept
+BinaryFileStream::Impl& BinaryFileStream::impl() noexcept
 {
     return *std::launder(reinterpret_cast<Impl*>(storage_));
 }
 
-const NativeBinaryFileStream::Impl& NativeBinaryFileStream::impl() const noexcept
+const BinaryFileStream::Impl& BinaryFileStream::impl() const noexcept
 {
     return *std::launder(reinterpret_cast<const Impl*>(storage_));
 }
 
-std::error_code NativeBinaryFileStream::open(const char* filename, FileStreamMode mode) noexcept
+std::error_code BinaryFileStream::open(const char* filename, FileStreamMode mode) noexcept
 {
     return open(filename, mode, FileAccessPattern::Normal);
 }
 
-std::error_code NativeBinaryFileStream::open(const char* filename, FileStreamMode mode, FileAccessPattern pattern) noexcept
+std::error_code BinaryFileStream::open(const char* filename, FileStreamMode mode, FileAccessPattern pattern) noexcept
 {
     if (is_open())
         return std::make_error_code(std::errc::device_or_resource_busy);
@@ -869,17 +869,17 @@ std::error_code NativeBinaryFileStream::open(const char* filename, FileStreamMod
     return {};
 }
 
-void NativeBinaryFileStream::open(Ex, const char* filename, FileStreamMode mode)
+void BinaryFileStream::open(Ex, const char* filename, FileStreamMode mode)
 {
     detail::throw_stream_error(open(filename, mode), "Open file");
 }
 
-void NativeBinaryFileStream::open(Ex, const char* filename, FileStreamMode mode, FileAccessPattern pattern)
+void BinaryFileStream::open(Ex, const char* filename, FileStreamMode mode, FileAccessPattern pattern)
 {
     detail::throw_stream_error(open(filename, mode, pattern), "Open file");
 }
 
-std::error_code NativeBinaryFileStream::adopt(NativeHandle handle, FileStreamMode mode) noexcept
+std::error_code BinaryFileStream::adopt(NativeHandle handle, FileStreamMode mode) noexcept
 {
     if (is_open())
         return std::make_error_code(std::errc::device_or_resource_busy);
@@ -894,12 +894,12 @@ std::error_code NativeBinaryFileStream::adopt(NativeHandle handle, FileStreamMod
     return {};
 }
 
-void NativeBinaryFileStream::adopt(Ex, NativeHandle handle, FileStreamMode mode)
+void BinaryFileStream::adopt(Ex, NativeHandle handle, FileStreamMode mode)
 {
     detail::throw_stream_error(adopt(handle, mode), "Adopt file handle");
 }
 
-std::error_code NativeBinaryFileStream::close() noexcept
+std::error_code BinaryFileStream::close() noexcept
 {
     if (!is_open())
         return {};
@@ -909,17 +909,17 @@ std::error_code NativeBinaryFileStream::close() noexcept
     return state.close_handle();
 }
 
-void NativeBinaryFileStream::close(Ex)
+void BinaryFileStream::close(Ex)
 {
     detail::throw_stream_error(close(), "Close file");
 }
 
-bool NativeBinaryFileStream::is_open() const noexcept
+bool BinaryFileStream::is_open() const noexcept
 {
     return get_handle() != closed_handle;
 }
 
-std::expected<NativeHandle, std::error_code> NativeBinaryFileStream::release() noexcept
+std::expected<NativeHandle, std::error_code> BinaryFileStream::release() noexcept
 {
     if (!is_open())
         return closed_handle;
@@ -930,17 +930,17 @@ std::expected<NativeHandle, std::error_code> NativeBinaryFileStream::release() n
     return state.detach_handle();
 }
 
-NativeBinaryFileStream::NativeHandle NativeBinaryFileStream::release(Ex)
+BinaryFileStream::NativeHandle BinaryFileStream::release(Ex)
 {
     return detail::stream_value(release(), "Release file handle");
 }
 
-NativeBinaryFileStream::NativeHandle NativeBinaryFileStream::get_handle() const noexcept
+BinaryFileStream::NativeHandle BinaryFileStream::get_handle() const noexcept
 {
     return impl().handle;
 }
 
-TransferResult NativeBinaryFileStream::Impl::read(void* buffer, std::size_t size, bool direct) noexcept
+TransferResult BinaryFileStream::Impl::read(void* buffer, std::size_t size, bool direct) noexcept
 {
     if (!readable())
         return {0, std::make_error_code(std::errc::bad_file_descriptor)};
@@ -982,13 +982,13 @@ TransferResult NativeBinaryFileStream::Impl::read(void* buffer, std::size_t size
     return {copied, result.error};
 }
 
-TransferResult NativeBinaryFileStream::read(void* buffer, std::size_t size) noexcept
+TransferResult BinaryFileStream::read(void* buffer, std::size_t size) noexcept
 {
     auto& state = impl();
     return state.read(buffer, size, size >= state.buffer_capacity);
 }
 
-TransferResult NativeBinaryFileStream::read_exact(void* buffer, std::size_t size) noexcept
+TransferResult BinaryFileStream::read_exact(void* buffer, std::size_t size) noexcept
 {
     auto& state = impl();
     return detail::read_file_exact(buffer, size, [&state, direct = size >= state.buffer_capacity](void* data, std::size_t n) noexcept {
@@ -996,14 +996,14 @@ TransferResult NativeBinaryFileStream::read_exact(void* buffer, std::size_t size
     });
 }
 
-std::size_t NativeBinaryFileStream::read(Ex, void* buffer, std::size_t size)
+std::size_t BinaryFileStream::read(Ex, void* buffer, std::size_t size)
 {
     const auto result = read_exact(buffer, size);
     detail::throw_stream_error(result.error, "Reading file");
     return result.bytes_transferred;
 }
 
-TransferResult NativeBinaryFileStream::Impl::write(const void* buffer, std::size_t size, bool direct) noexcept
+TransferResult BinaryFileStream::Impl::write(const void* buffer, std::size_t size, bool direct) noexcept
 {
     if (!writable())
         return {0, std::make_error_code(std::errc::bad_file_descriptor)};
@@ -1043,13 +1043,13 @@ TransferResult NativeBinaryFileStream::Impl::write(const void* buffer, std::size
     return {size, {}};
 }
 
-TransferResult NativeBinaryFileStream::write(const void* buffer, std::size_t size) noexcept
+TransferResult BinaryFileStream::write(const void* buffer, std::size_t size) noexcept
 {
     auto& state = impl();
     return state.write(buffer, size, size >= state.buffer_capacity);
 }
 
-TransferResult NativeBinaryFileStream::write_exact(const void* buffer, std::size_t size) noexcept
+TransferResult BinaryFileStream::write_exact(const void* buffer, std::size_t size) noexcept
 {
     auto& state = impl();
     return detail::write_file_exact(buffer, size, [&state, direct = size >= state.buffer_capacity](const void* data, std::size_t n) noexcept {
@@ -1057,14 +1057,14 @@ TransferResult NativeBinaryFileStream::write_exact(const void* buffer, std::size
     });
 }
 
-std::size_t NativeBinaryFileStream::write(Ex, const void* buffer, std::size_t size)
+std::size_t BinaryFileStream::write(Ex, const void* buffer, std::size_t size)
 {
     const auto result = write_exact(buffer, size);
     detail::throw_stream_error(result.error, "Writing file");
     return result.bytes_transferred;
 }
 
-TransferResult NativeBinaryFileStream::read_at(OffsetType offset, void* buffer, std::size_t size) noexcept
+TransferResult BinaryFileStream::read_at(OffsetType offset, void* buffer, std::size_t size) noexcept
 {
     auto& state = impl();
     if (!state.readable())
@@ -1081,7 +1081,7 @@ TransferResult NativeBinaryFileStream::read_at(OffsetType offset, void* buffer, 
     return state.finish_positioned_transfer(native_read_at(state.handle, offset, buffer, size));
 }
 
-std::size_t NativeBinaryFileStream::read_at(Ex, OffsetType offset, void* buffer, std::size_t size)
+std::size_t BinaryFileStream::read_at(Ex, OffsetType offset, void* buffer, std::size_t size)
 {
     const auto result = detail::read_file_exact(buffer, size, [this, &offset](void* data, std::size_t n) noexcept {
         const auto result = read_at(offset, data, n);
@@ -1092,7 +1092,7 @@ std::size_t NativeBinaryFileStream::read_at(Ex, OffsetType offset, void* buffer,
     return result.bytes_transferred;
 }
 
-TransferResult NativeBinaryFileStream::write_at(OffsetType offset, const void* buffer, std::size_t size) noexcept
+TransferResult BinaryFileStream::write_at(OffsetType offset, const void* buffer, std::size_t size) noexcept
 {
     auto& state = impl();
     if (!state.writable())
@@ -1110,7 +1110,7 @@ TransferResult NativeBinaryFileStream::write_at(OffsetType offset, const void* b
     return state.finish_positioned_transfer(native_write_at(state.handle, offset, buffer, size));
 }
 
-std::size_t NativeBinaryFileStream::write_at(Ex, OffsetType offset, const void* buffer, std::size_t size)
+std::size_t BinaryFileStream::write_at(Ex, OffsetType offset, const void* buffer, std::size_t size)
 {
     const auto result = detail::write_file_exact(buffer, size, [this, &offset](const void* data, std::size_t n) noexcept {
         const auto result = write_at(offset, data, n);
@@ -1121,7 +1121,7 @@ std::size_t NativeBinaryFileStream::write_at(Ex, OffsetType offset, const void* 
     return result.bytes_transferred;
 }
 
-TransferResult NativeBinaryFileStream::copy_from_native(NativeBinaryFileStream& source, std::size_t size) noexcept
+TransferResult BinaryFileStream::copy_from_native(BinaryFileStream& source, std::size_t size) noexcept
 {
     if (size == 0)
         return {};
@@ -1157,24 +1157,24 @@ TransferResult NativeBinaryFileStream::copy_from_native(NativeBinaryFileStream& 
 #endif
 }
 
-std::error_code NativeBinaryFileStream::flush() noexcept
+std::error_code BinaryFileStream::flush() noexcept
 {
     if (!is_open())
         return std::make_error_code(std::errc::bad_file_descriptor);
     return impl().synchronize();
 }
 
-void NativeBinaryFileStream::flush(Ex)
+void BinaryFileStream::flush(Ex)
 {
     detail::throw_stream_error(flush(), "Flush file stream");
 }
 
-std::size_t NativeBinaryFileStream::get_buffer_size() const noexcept
+std::size_t BinaryFileStream::get_buffer_size() const noexcept
 {
     return impl().buffer_capacity;
 }
 
-std::error_code NativeBinaryFileStream::set_buffer_size(std::size_t size) noexcept
+std::error_code BinaryFileStream::set_buffer_size(std::size_t size) noexcept
 {
     auto& state = impl();
     if (size == state.buffer_capacity)
@@ -1190,12 +1190,12 @@ std::error_code NativeBinaryFileStream::set_buffer_size(std::size_t size) noexce
     return {};
 }
 
-void NativeBinaryFileStream::set_buffer_size(Ex, std::size_t size)
+void BinaryFileStream::set_buffer_size(Ex, std::size_t size)
 {
     detail::throw_stream_error(set_buffer_size(size), "Set file stream buffer size");
 }
 
-std::error_code NativeBinaryFileStream::sync(FileSyncMode mode) noexcept
+std::error_code BinaryFileStream::sync(FileSyncMode mode) noexcept
 {
     auto& state = impl();
     if (!state.writable())
@@ -1207,12 +1207,12 @@ std::error_code NativeBinaryFileStream::sync(FileSyncMode mode) noexcept
     return native_sync(state.handle, mode);
 }
 
-void NativeBinaryFileStream::sync(Ex, FileSyncMode mode)
+void BinaryFileStream::sync(Ex, FileSyncMode mode)
 {
     detail::throw_stream_error(sync(mode), "Sync file stream");
 }
 
-std::error_code NativeBinaryFileStream::seek(OffsetType offset, SeekFrom from) noexcept
+std::error_code BinaryFileStream::seek(OffsetType offset, SeekFrom from) noexcept
 {
     if (!is_open())
         return std::make_error_code(std::errc::bad_file_descriptor);
@@ -1251,36 +1251,36 @@ std::error_code NativeBinaryFileStream::seek(OffsetType offset, SeekFrom from) n
     return {};
 }
 
-void NativeBinaryFileStream::seek(Ex, OffsetType offset, SeekFrom from)
+void BinaryFileStream::seek(Ex, OffsetType offset, SeekFrom from)
 {
     detail::throw_stream_error(seek(offset, from), "Seek file stream");
 }
 
-std::expected<OffsetType, std::error_code> NativeBinaryFileStream::tell() const noexcept
+std::expected<OffsetType, std::error_code> BinaryFileStream::tell() const noexcept
 {
     if (!is_open())
         return std::unexpected(std::make_error_code(std::errc::bad_file_descriptor));
     return impl().position();
 }
 
-OffsetType NativeBinaryFileStream::tell(Ex) const
+OffsetType BinaryFileStream::tell(Ex) const
 {
     return detail::stream_value(tell(), "Get file stream position");
 }
 
-std::expected<OffsetType, std::error_code> NativeBinaryFileStream::get_length() const noexcept
+std::expected<OffsetType, std::error_code> BinaryFileStream::get_length() const noexcept
 {
     if (!is_open())
         return std::unexpected(std::make_error_code(std::errc::bad_file_descriptor));
     return impl().length();
 }
 
-OffsetType NativeBinaryFileStream::get_length(Ex) const
+OffsetType BinaryFileStream::get_length(Ex) const
 {
     return detail::stream_value(get_length(), "Get file length");
 }
 
-std::error_code NativeBinaryFileStream::resize(OffsetType size) noexcept
+std::error_code BinaryFileStream::resize(OffsetType size) noexcept
 {
     auto& state = impl();
     if (!state.writable())
@@ -1292,12 +1292,12 @@ std::error_code NativeBinaryFileStream::resize(OffsetType size) noexcept
     return native_resize(state.handle, size);
 }
 
-void NativeBinaryFileStream::resize(Ex, OffsetType size)
+void BinaryFileStream::resize(Ex, OffsetType size)
 {
     detail::throw_stream_error(resize(size), "Resize file");
 }
 
-std::error_code NativeBinaryFileStream::reserve(OffsetType size) noexcept
+std::error_code BinaryFileStream::reserve(OffsetType size) noexcept
 {
     auto& state = impl();
     if (!state.writable())
@@ -1309,12 +1309,12 @@ std::error_code NativeBinaryFileStream::reserve(OffsetType size) noexcept
     return native_reserve(state.handle, size);
 }
 
-void NativeBinaryFileStream::reserve(Ex, OffsetType size)
+void BinaryFileStream::reserve(Ex, OffsetType size)
 {
     detail::throw_stream_error(reserve(size), "Reserve file storage");
 }
 
-std::error_code NativeBinaryFileStream::prefetch(OffsetType offset, OffsetType size) noexcept
+std::error_code BinaryFileStream::prefetch(OffsetType offset, OffsetType size) noexcept
 {
     auto& state = impl();
     if (!state.readable())
@@ -1328,7 +1328,7 @@ std::error_code NativeBinaryFileStream::prefetch(OffsetType offset, OffsetType s
     return native_prefetch(state.handle, offset, size);
 }
 
-void NativeBinaryFileStream::prefetch(Ex, OffsetType offset, OffsetType size)
+void BinaryFileStream::prefetch(Ex, OffsetType offset, OffsetType size)
 {
     detail::throw_stream_error(prefetch(offset, size), "Prefetch file range");
 }

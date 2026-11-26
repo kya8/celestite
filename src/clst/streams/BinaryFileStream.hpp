@@ -1,5 +1,5 @@
-#ifndef CLST_STREAMS_NATIVE_BINARY_FILE_STREAM_HPP
-#define CLST_STREAMS_NATIVE_BINARY_FILE_STREAM_HPP
+#ifndef CLST_STREAMS_BINARY_FILE_STREAM_HPP
+#define CLST_STREAMS_BINARY_FILE_STREAM_HPP
 
 #include "BinaryStream.hpp"
 #include "FileStreamTypes.hpp"
@@ -18,7 +18,7 @@ inline constexpr AdoptHandleTag adopt_handle{};
 // This class provides no internal thread synchronization. Callers must serialize
 // concurrent use, including native I/O on its borrowed handle. Flush before
 // changing the file through other handles.
-class NativeBinaryFileStream : public RWStreamTag, public RWStreamMixin {
+class BinaryFileStream : public RWStreamTag, public RWStreamMixin {
 public:
 #ifdef _WIN32
     using NativeHandle = void*;
@@ -26,21 +26,21 @@ public:
     using NativeHandle = int;
 #endif
 
-    NativeBinaryFileStream() noexcept;
+    BinaryFileStream() noexcept;
     // On failure untagged constructors leave the stream closed. Open and adopt report error codes.
-    NativeBinaryFileStream(const char* filename, FileStreamMode mode = FileStreamMode::Read,
-                           FileAccessPattern pattern = FileAccessPattern::Normal) noexcept;
-    NativeBinaryFileStream(Ex, const char* filename, FileStreamMode mode = FileStreamMode::Read,
-                           FileAccessPattern pattern = FileAccessPattern::Normal);
+    BinaryFileStream(const char* filename, FileStreamMode mode = FileStreamMode::Read,
+                     FileAccessPattern pattern = FileAccessPattern::Normal) noexcept;
+    BinaryFileStream(Ex, const char* filename, FileStreamMode mode = FileStreamMode::Read,
+                     FileAccessPattern pattern = FileAccessPattern::Normal);
     // If adoption fails, the caller retains ownership of the handle.
-    NativeBinaryFileStream(AdoptHandleTag, NativeHandle handle, FileStreamMode mode) noexcept;
-    NativeBinaryFileStream(Ex, AdoptHandleTag, NativeHandle handle, FileStreamMode mode);
-    ~NativeBinaryFileStream() noexcept;
+    BinaryFileStream(AdoptHandleTag, NativeHandle handle, FileStreamMode mode) noexcept;
+    BinaryFileStream(Ex, AdoptHandleTag, NativeHandle handle, FileStreamMode mode);
+    ~BinaryFileStream() noexcept;
 
-    NativeBinaryFileStream(const NativeBinaryFileStream&) = delete;
-    NativeBinaryFileStream& operator=(const NativeBinaryFileStream&) = delete;
-    NativeBinaryFileStream(NativeBinaryFileStream&& other) noexcept;
-    NativeBinaryFileStream& operator=(NativeBinaryFileStream&& other) noexcept;
+    BinaryFileStream(const BinaryFileStream&) = delete;
+    BinaryFileStream& operator=(const BinaryFileStream&) = delete;
+    BinaryFileStream(BinaryFileStream&& other) noexcept;
+    BinaryFileStream& operator=(BinaryFileStream&& other) noexcept;
 
     [[nodiscard]] std::error_code open(const char* filename, FileStreamMode mode = FileStreamMode::Read) noexcept;
     // The access pattern is a best-effort hint to the operating system.
@@ -129,7 +129,7 @@ private:
     friend class WriteStreamMixin;
     struct Impl;
 
-    TransferResult copy_from_native(NativeBinaryFileStream& source, std::size_t size) noexcept;
+    TransferResult copy_from_native(BinaryFileStream& source, std::size_t size) noexcept;
     Impl& impl() noexcept;
     const Impl& impl() const noexcept;
 
@@ -138,4 +138,4 @@ private:
 
 } // namespace clst
 
-#endif /* CLST_STREAMS_NATIVE_BINARY_FILE_STREAM_HPP */
+#endif /* CLST_STREAMS_BINARY_FILE_STREAM_HPP */

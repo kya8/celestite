@@ -298,7 +298,7 @@ struct MergeProgCb {
     }
 };
 
-void copy_with_merge_prog(NativeBinaryFileStream& dst, Mp4Stream& src, std::uint64_t size,
+void copy_with_merge_prog(BinaryFileStream& dst, Mp4Stream& src, std::uint64_t size,
                           const MergeProgCb& cb, int prog_start, int prog_end)
 {
     assert(cb);
@@ -319,7 +319,7 @@ void copy_with_merge_prog(NativeBinaryFileStream& dst, Mp4Stream& src, std::uint
 
 // Returns bytes written or error.
 std::optional<int64_t>
-write_merged(MergeInfo& info, std::vector<Mp4Stream>& files, NativeBinaryFileStream& output, std::size_t track_id, int64_t max_read, const MergeProgCb& cb)
+write_merged(MergeInfo& info, std::vector<Mp4Stream>& files, BinaryFileStream& output, std::size_t track_id, int64_t max_read, const MergeProgCb& cb)
 {
     // We don't do additional checking here... Assume the infos were correctly populated.
     // These functions are only for internal use, anyway.
@@ -619,7 +619,7 @@ Mp4Merger::run() noexcept try
     impl->prog(1);
 
     // Open the output file.
-    NativeBinaryFileStream output_stream;
+    BinaryFileStream output_stream;
     if (output_stream.open(impl->output.c_str(), FileStreamMode::Write)) {
         return MergeResult::IoError;
     }
