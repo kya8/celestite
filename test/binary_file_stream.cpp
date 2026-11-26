@@ -762,12 +762,13 @@ void check_memory_cursor()
     CLST_ASSERT(cursor.tell() == 7);
 
     Cursor<false> reader(data.data(), data.size());
-    const auto prefix = reader.read_num<std::uint32_t, 3>(Endian::LE);
-    CLST_ASSERT(prefix && *prefix == 0x123456);
+    auto prefix = std::numeric_limits<std::uint32_t>::max();
+    CLST_ASSERT((!reader.read_num<std::uint32_t, 3>(Endian::LE, prefix)));
+    CLST_ASSERT(prefix == 0x123456);
     const auto number = reader.read_num<Endian::BE, float>();
     CLST_ASSERT(number && *number == 2.5f);
     unsigned char byte = 42;
-    CLST_ASSERT(reader.read_num(byte) == std::errc::result_out_of_range && byte == 42);
+    CLST_ASSERT(reader.read_num(byte) == std::errc::result_out_of_range);
     CLST_ASSERT_THROW(reader.read_num(ex, byte), std::system_error);
     CLST_ASSERT_THROW(reader.seek(ex, 8), clst::StreamIoError);
 
@@ -775,9 +776,14 @@ void check_memory_cursor()
     float first = 0;
     float second = 1;
     CLST_ASSERT(reader.read_nums(Endian::BE, first, second) == std::errc::result_out_of_range);
-    CLST_ASSERT(first == 2.5f && second == 1);
+    CLST_ASSERT(first == 2.5f);
     reader.seek(ex, 3);
     CLST_ASSERT((reader.read_nums<float>(ex, Endian::BE) == std::tuple{2.5f}));
+
+    const std::array<unsigned char, sizeof(bool)> bool_data{0xff};
+    Cursor<false> bool_reader(bool_data.data(), bool_data.size());
+    bool flag = false;
+    CLST_ASSERT(!bool_reader.read_num(flag) && flag);
 
     Cursor<false> closed(nullptr, 0);
     CLST_ASSERT(!closed.is_open());

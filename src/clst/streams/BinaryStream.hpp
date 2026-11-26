@@ -109,25 +109,27 @@ concept WriteStream = BasicStream<T> && std::derived_from<T, WriteStreamTag> &&
 // Mixin class for readers
 class ReadStreamMixin {
 public:
+    // A failed read can leave partial data in dest. Treat it as uninitialized.
     template<Endian endian = Endian::BE, typename T, unsigned Bytes = sizeof(T), ReadStream Self>
     requires detail::StreamNumberWidth<T, Bytes>
     [[nodiscard]] std::error_code read_num(this Self& self, T& dest) noexcept
     {
-        // Decode into a temporary so an incomplete read leaves dest unchanged.
-        using Storage = std::conditional_t<std::same_as<T, bool>, unsigned char[sizeof(T)], T>;
-        Storage value{};
         constexpr unsigned offset = target_endian == Endian::LE ? 0 : sizeof(T) - Bytes;
-        auto* bytes = reinterpret_cast<unsigned char*>(&value) + offset;
+        auto* dest_bytes = reinterpret_cast<unsigned char*>(&dest);
+        auto* bytes = dest_bytes + offset;
         if (const auto result = self.read_exact(bytes, Bytes); result.error) {
             return result.error;
         }
         if constexpr (std::same_as<T, bool>) {
             dest = std::any_of(bytes, bytes + Bytes, [](unsigned char byte) { return byte != 0; });
         } else {
+            if constexpr (Bytes < sizeof(T)) {
+                auto* high_bytes = target_endian == Endian::LE ? bytes + Bytes : dest_bytes;
+                std::fill_n(high_bytes, sizeof(T) - Bytes, static_cast<unsigned char>(0));
+            }
             if constexpr (endian != target_endian) {
                 std::reverse(bytes, bytes + Bytes);
             }
-            dest = value;
         }
         return {};
     }
@@ -143,7 +145,7 @@ public:
     requires detail::StreamNumberWidth<T, Bytes>
     [[nodiscard]] std::expected<T, std::error_code> read_num(this Self& self) noexcept
     {
-        T value{};
+        T value;
         if (const auto error = self.template read_num<endian, T, Bytes>(value)) {
             return std::unexpected(error);
         }
@@ -181,7 +183,7 @@ public:
     requires detail::StreamNumberWidth<T, Bytes>
     [[nodiscard]] std::expected<T, std::error_code> read_num(this Self& self, Endian endian) noexcept
     {
-        T value{};
+        T value;
         if (const auto error = self.template read_num<T, Bytes>(endian, value)) {
             return std::unexpected(error);
         }
@@ -195,7 +197,7 @@ public:
         return detail::stream_value(self.template read_num<T, Bytes>(endian), "Read stream number");
     }
 
-    // On failure, only the numbers read before the failing transfer are assigned.
+    // Reads stop at the first error. The failing destination may contain partial data.
     template<Endian endian = Endian::BE, detail::StreamNumber... Ts, ReadStream Self>
     [[nodiscard]] std::error_code read_nums(this Self& self, Ts&... args) noexcept
     {
