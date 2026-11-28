@@ -15,7 +15,9 @@
 #include <numbers>
 #include <algorithm>
 #include <cassert>
-#include "ThreadPool.hpp"
+#include <mutex>
+#include <condition_variable>
+#include "thread_pool.hpp"
 #include "string_utils.hpp"
 #include "version.hpp"
 #include "fs.hpp"

@@ -20,7 +20,7 @@
 #include <opencv2/calib3d.hpp>
 #include <opencv2/imgproc.hpp>
 
-#include <ThreadPool.hpp>
+#include <thread_pool.hpp>
 #include <version.hpp>
 #include <ranges>
 #include <algorithm>
