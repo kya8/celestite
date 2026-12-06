@@ -19,7 +19,7 @@ RequiresClausePosition: OwnLine
 
 SpaceAfterTemplateKeyword: false
 
-AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortIfStatementsOnASingleLine: false
 AllowShortCaseLabelsOnASingleLine: true
 BreakTemplateDeclarations: Yes
 BreakAfterReturnType: Automatic
@@ -40,6 +40,7 @@ AllowShortLambdasOnASingleLine: Empty
 LambdaBodyIndentation: Signature
 
 AllowShortCompoundRequirementOnASingleLine: true
+AllowShortEnumsOnASingleLine: false
 
 AlignArrayOfStructures: Right
 AlignEscapedNewlines: Left
