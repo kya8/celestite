@@ -4,7 +4,7 @@
 #include <thread>
 #include <concepts>
 #include <type_traits>
-#include <cstddef>  // max_align_t
+#include <cstddef>
 
 #if HAVE_MOVE_ONLY_FUNCTION
 #include <functional>
@@ -23,20 +23,20 @@ public:
     /**
      * Constructs a bounded thread pool, with an upper limit on task queue size.
      */
-    ThreadPool(std::size_t nb_threads, std::size_t max_jobs) //NOLINT(cppcoreguidelines-pro-type-member-init)
+    ThreadPool(std::size_t nb_threads, std::size_t max_jobs)
     requires (Bounded)
+    : ThreadPool(nullptr, nb_threads, max_jobs)
     {
-        init_impl(nb_threads, max_jobs);
         start_workers(nb_threads);
     }
 
     /**
      * Constructs an unbounded thread pool, with no upper limit on task queue size.
      */
-    ThreadPool(std::size_t nb_threads) //NOLINT(cppcoreguidelines-pro-type-member-init)
+    ThreadPool(std::size_t nb_threads)
     requires (!Bounded)
+    : ThreadPool(nullptr, nb_threads)
     {
-        init_impl(nb_threads);
         start_workers(nb_threads);
     }
 
@@ -46,17 +46,17 @@ public:
      */
     template<typename F>
     requires std::invocable<F> && std::copy_constructible<F> && Bounded
-    ThreadPool(const F& init_fn, std::size_t nb_threads, std::size_t max_jobs) //NOLINT(cppcoreguidelines-pro-type-member-init)
+    ThreadPool(const F& init_fn, std::size_t nb_threads, std::size_t max_jobs)
+    : ThreadPool(nullptr, nb_threads, max_jobs)
     {
-        init_impl(nb_threads, max_jobs);
         start_workers(init_fn, nb_threads);
     }
 
     template<typename F>
     requires std::invocable<F> && std::copy_constructible<F> && (!Bounded)
-    ThreadPool(const F& init_fn, std::size_t nb_threads) //NOLINT(cppcoreguidelines-pro-type-member-init)
+    ThreadPool(const F& init_fn, std::size_t nb_threads)
+    : ThreadPool(nullptr, nb_threads)
     {
-        init_impl(nb_threads);
         start_workers(init_fn, nb_threads);
     }
 
@@ -112,8 +112,9 @@ private:
 
     struct Impl;
     Impl& impl() noexcept;
-    Impl* init_impl(std::size_t nb_threads, std::size_t max_jobs) requires (Bounded);
-    Impl* init_impl(std::size_t nb_threads) requires (!Bounded);
+    // Delegating constructors for initialzing impl. Tagged with nullptr_t.
+    ThreadPool(nullptr_t, std::size_t nb_threads, std::size_t max_jobs) requires (Bounded);
+    ThreadPool(nullptr_t, std::size_t nb_threads) requires (!Bounded);
 
 #if HAVE_MOVE_ONLY_FUNCTION
     using Task = std::move_only_function<void() &>;

@@ -7,6 +7,7 @@
 #include <type_traits>
 #include <new>
 #include <boost/circular_buffer.hpp>
+#include "scope_guard.hpp"
 
 namespace {
 
@@ -43,25 +44,32 @@ ThreadPool<B>::Impl& ThreadPool<B>::impl() noexcept
 }
 
 template<bool B>
-ThreadPool<B>::Impl* ThreadPool<B>::init_impl(std::size_t nb_threads, std::size_t max_jobs)
+ThreadPool<B>::ThreadPool(nullptr_t, std::size_t nb_threads, std::size_t max_jobs)
 requires (B)
 {
     static_assert(sizeof(Impl) <= impl_size);
     static_assert(alignof(Impl) <= impl_align);
     const auto p = ::new (storage_) Impl{ {max_jobs}, typename Impl::Queue{max_jobs} };
+    // `reserve` can throw, so make sure the placed Impl object is cleaned-up if that happens.
+    clst::util::ScopeExit sg([p] {
+        p->~Impl();
+    });
     p->workers.reserve(nb_threads);
-    return p;
+    sg.release();
 }
 
 template<bool B>
-ThreadPool<B>::Impl* ThreadPool<B>::init_impl(std::size_t nb_threads)
+ThreadPool<B>::ThreadPool(nullptr_t, std::size_t nb_threads)
 requires (!B)
 {
     static_assert(sizeof(Impl) <= impl_size);
     static_assert(alignof(Impl) <= impl_align);
     const auto p = ::new (storage_) Impl{};
+    clst::util::ScopeExit sg([p]{
+        p->~Impl();
+    });
     p->workers.reserve(nb_threads);
-    return p;
+    sg.release();
 }
 
 template<bool B>
