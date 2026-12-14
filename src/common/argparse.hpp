@@ -3,13 +3,12 @@
 
 #include "fixed_string.hpp"
 
-#include <array>
-#include <charconv>
-#include <concepts>
 #include <cstddef>
 #include <string>
 #include <string_view>
-#include <system_error>
+#include <array>
+#include <charconv>
+#include <concepts>
 #include <type_traits>
 #include <utility>
 
@@ -34,10 +33,20 @@ struct [[nodiscard]] ParseResult {
 
 namespace detail {
 
-enum class BindingKind { flag, stop, count, value };
-enum class AliasForm { long_option, short_option, short_alias };
+enum class BindingKind {
+    flag,   // Binary flag
+    stop,   // A flag that stops parsing when it is encountered
+    count,  // Counting flag. Each occurrence adds 1 to an integer
+    value,  // Generic option
+};
 
-consteval AliasForm alias_form(std::string_view name) noexcept
+enum class AliasForm {
+    long_option,
+    short_option,
+    short_alias,
+};
+
+constexpr AliasForm alias_form(std::string_view name) noexcept
 {
     if (name.starts_with("--")) {
         return AliasForm::long_option;
@@ -45,13 +54,10 @@ consteval AliasForm alias_form(std::string_view name) noexcept
     return name.size() == 2 ? AliasForm::short_option : AliasForm::short_alias;
 }
 
-template<FixedString Alias>
-inline constexpr std::string_view alias_view = Alias.view();
-
 template<AliasForm Form, FixedString Alias>
 constexpr bool matches_alias(auto key) noexcept
 {
-    constexpr auto name = alias_view<Alias>;
+    constexpr auto name = Alias.view();
     if constexpr (alias_form(name) != Form) {
         return false;
     } else if constexpr (Form == AliasForm::short_option) {
@@ -75,16 +81,15 @@ struct Binding {
     static constexpr auto match(auto key) noexcept
     {
         if constexpr (Kind == BindingKind::stop) {
-            const std::string_view* matched = nullptr;
+            const auto* alias = aliases.data();
             const auto try_alias = [&]<FixedString Alias> {
-                if (!matches_alias<Form, Alias>(key)) {
-                    return false;
+                if (matches_alias<Form, Alias>(key)) {
+                    return true;
                 }
-                matched = &alias_view<Alias>;
-                return true;
+                ++alias;
+                return false;
             };
-            (void)(try_alias.template operator()<Aliases>() || ...);
-            return matched;
+            return (try_alias.template operator()<Aliases>() || ...) ? alias : nullptr;
         } else {
             return (matches_alias<Form, Aliases>(key) || ...);
         }

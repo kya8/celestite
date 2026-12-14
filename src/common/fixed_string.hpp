@@ -11,27 +11,28 @@
 
 namespace clst {
 
-// Owns Size characters plus a trailing NUL and can be used as a template argument.
-// Views and iterators borrow its storage. Writes must preserve the trailing NUL.
+// Owns Size characters plus a trailing NUL and can be used as a NTTP.
 template<std::size_t Size>
 struct FixedString {
-    static_assert(Size < std::numeric_limits<std::size_t>::max());
+    static constexpr std::size_t max_size = std::numeric_limits<std::size_t>::max() - 1;
+    static_assert(Size <= max_size );
 
     constexpr FixedString() noexcept = default;
 
-    // source must provide Size readable characters. A zero-size copy may use nullptr.
+    // Source must provide Size readable characters. A zero-size copy may use nullptr.
     constexpr FixedString(const char* source) noexcept
     {
         if constexpr (Size != 0) {
-            std::char_traits<char>::copy(chars, source, Size);
+            std::char_traits<char>::copy(chars_, source, Size);
         }
+        // `chars' is value-initialized with zeros.
     }
 
     [[nodiscard]] static constexpr std::size_t size() noexcept { return Size; }
     [[nodiscard]] static constexpr std::size_t capacity() noexcept { return Size; }
 
-    [[nodiscard]] constexpr char* data() noexcept { return chars; }
-    [[nodiscard]] constexpr const char* data() const noexcept { return chars; }
+    [[nodiscard]] constexpr char* data() noexcept { return chars_; }
+    [[nodiscard]] constexpr const char* data() const noexcept { return chars_; }
     [[nodiscard]] constexpr const char* c_str() const noexcept { return data(); }
 
     [[nodiscard]] constexpr char* begin() noexcept { return data(); }
@@ -50,12 +51,12 @@ struct FixedString {
     [[nodiscard]] constexpr char& at(std::size_t index)
     {
         (void)view().at(index);
-        return chars[index];
+        return chars_[index];
     }
 
     [[nodiscard]] constexpr const char& at(std::size_t index) const { return view().at(index); }
-    [[nodiscard]] constexpr char& operator[](std::size_t index) noexcept { return chars[index]; }
-    [[nodiscard]] constexpr const char& operator[](std::size_t index) const noexcept { return chars[index]; }
+    [[nodiscard]] constexpr char& operator[](std::size_t index) noexcept { return chars_[index]; }
+    [[nodiscard]] constexpr const char& operator[](std::size_t index) const noexcept { return chars_[index]; }
 
     // Copy the half-open range [Begin, End).
     template<std::size_t Begin, std::size_t End = Size>
@@ -98,9 +99,9 @@ struct FixedString {
         return substr<1>();
     }
 
-    // first must provide Count readable elements when Count is positive.
+    // first must provide Count readable elements when Count > 0.
     template<std::size_t Count, std::input_iterator Iterator>
-    requires (Count < std::numeric_limits<std::size_t>::max() - Size) && std::convertible_to<std::iter_reference_t<Iterator>, char>
+    requires (Count <= max_size - Size) && std::convertible_to<std::iter_reference_t<Iterator>, char>
     [[nodiscard]] constexpr auto append(Iterator first) const
         noexcept(Count == 0 || (noexcept(std::declval<char&>() = *first) && (Count == 1 || noexcept(++first))))
     {
@@ -116,12 +117,14 @@ struct FixedString {
         return result;
     }
 
-    char chars[Size + 1]{}; // Public storage makes FixedString a structural type.
+    char chars_[Size + 1]{}; // Public storage makes FixedString a structural type.
 };
 
+// CTAD guide for string literals
 template<std::size_t N>
 FixedString(const char (&)[N]) -> FixedString<N - 1>;
 
+// Concatenation
 template<std::size_t Left, std::size_t Right>
 [[nodiscard]] constexpr auto operator+(const FixedString<Left>& lhs, const FixedString<Right>& rhs) noexcept
 {
@@ -140,17 +143,17 @@ template<std::size_t N, std::size_t Right>
     return FixedString{lhs} + rhs;
 }
 
-template<auto Value>
-requires std::integral<decltype(Value)> && (!std::same_as<decltype(Value), bool>)
+template<std::integral auto Num>
+requires (!std::same_as<decltype(Num), bool>)
 [[nodiscard]] consteval auto to_fixed_string() noexcept
 {
-    constexpr auto decimal = [] {
-        // digits10 + 1 accommodates the magnitude. One more character holds the sign.
-        FixedString<std::numeric_limits<decltype(Value)>::digits10 + 2> buffer;
-        const auto result = std::to_chars(buffer.begin(), buffer.end(), Value);
-        return std::pair{buffer, static_cast<std::size_t>(result.ptr - buffer.begin())};
+    constexpr auto x = [] {
+        // digits10 + 1 for decimals. Plus the sign.
+        FixedString<std::numeric_limits<decltype(Num)>::digits10 + 2> buf;
+        const auto result = std::to_chars(buf.begin(), buf.end(), Num);
+        return std::pair{buf, static_cast<std::size_t>(result.ptr - buf.begin())};
     }();
-    return FixedString<decimal.second>{decimal.first.data()};
+    return x.first.template resize<x.second>();
 }
 
 } // namespace clst
